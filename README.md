@@ -15,6 +15,7 @@ collaboration project: one person builds, a partner guides the UI and spots mist
 - Clear loading, progress, and error states (empty input, private/missing repo, no README)
 - Results grouped **Working / Redirected / Could not verify / Broken** with HTTP status and a clear verdict
 - Slow links (over 3 seconds) are flagged
+- Copy report copies a grouped Markdown report to share
 - No backend, no sign-up, no tracking — plain HTML, CSS, and JavaScript
 
 ## Run locally
