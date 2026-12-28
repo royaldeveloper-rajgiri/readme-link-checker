@@ -22,7 +22,7 @@
       and show which ones work, redirect, are broken, are slow, or could not be verified from the browser.</p>
     <div class="row">
       <input id="repoInput" type="text" inputmode="url" autocomplete="off"
-             placeholder="https://github.com/owner/repository" aria-label="GitHub repository URL">
+          placeholder="https://github.com/owner/repository" aria-label="GitHub repository URL">
       <button id="checkBtn" type="button">Check Links</button>
     </div>
     <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -30,13 +30,17 @@
   </section>
 
   <section id="summary" class="summary" hidden></section>
+  <div class="actions">
+    <button id="copyBtn" class="secondary" type="button" disabled>Copy report</button>
+    <span id="copyStatus" class="copy-status" role="status" aria-live="polite"></span>
+  </div>
   <section id="results" class="results"></section>
 
   <section class="card notes">
     <h2>How it works</h2>
     <ul>
       <li>Reads the README from the repository's default branch through the GitHub API.</li>
-      <li>Checks links gently — a few at a time, with a timeout, so servers are not hammered.</li>
+      <li>Checks links gently – a few at a time, with a timeout, so servers are not hammered.</li>
       <li>Relative links like <code>docs/guide.md</code> are resolved against the repository.</li>
       <li>Some sites block browser checks or rate-limit requests; those are shown as “Could not verify”, not broken.</li>
     </ul>
