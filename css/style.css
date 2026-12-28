@@ -60,3 +60,8 @@ code{background:#eef4f8;padding:1px 6px;border-radius:6px;font-size:13px}
 .note{color:var(--muted);font-size:13px;line-height:1.45}
 .group li>span:nth-child(2){flex:1;min-width:0}
 .summary[hidden],.progress[hidden]{display:none}
+.actions{display:flex;align-items:center;gap:12px;margin:0 0 18px;flex-wrap:wrap}
+button.secondary{background:#fff;color:var(--blue);border:1.5px solid var(--blue);padding:10px 18px;font-size:15px}
+button.secondary:hover{background:#eaf6fc}
+button.secondary:disabled{color:#9fc9dd;border-color:#cfe3ee;background:#f4f8fb;cursor:not-allowed}
+.copy-status{color:var(--muted);font-size:14px}
