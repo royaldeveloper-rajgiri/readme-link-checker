@@ -8,7 +8,7 @@
   var bar = document.getElementById('progressBar');
   var summaryEl = document.getElementById('summary');
   var resultsEl = document.getElementById('results');
-  var TIMEOUT = 10000, CONCURRENCY = 6;
+  var TIMEOUT = 8000, CONCURRENCY = 4;
   var LABELS = { broken: 'Broken', unverifiable: 'Could not verify', redirect: 'Redirected', ok: 'Working' };
   var ORDER = ['broken', 'unverifiable', 'redirect', 'ok'];
 
@@ -101,7 +101,7 @@
         note = 'Redirects to ' + r.finalUrl;
       }
       return {
-        url: url, text: link.text, status: r.status || 'ERR', ms: r.ms,
+        url: link.url, resolved: url, text: link.text, status: r.status || 'ERR', ms: r.ms,
         category: category, group: category, slow: r.ms > 3000, note: note
       };
     });
@@ -109,13 +109,13 @@
 
   function checkAll(links, owner, repo, branch, readmePath, onProgress) {
     var results = [];
-    var queue = links.slice();
+    var queue = links.map(function (link, index) { return { link: link, index: index }; });
     var done = 0;
     function worker() {
       if (!queue.length) return Promise.resolve();
-      var link = queue.shift();
+      var item = queue.shift(); var link = item.link;
       return checkOne(link, owner, repo, branch, readmePath).then(function (r) {
-        if (r) results.push(r);
+        if (r) results[item.index] = r;
         done++;
         if (onProgress) onProgress(done, links.length);
         return worker();
@@ -123,7 +123,7 @@
     }
     var workers = [];
     for (var i = 0; i < Math.min(CONCURRENCY, links.length); i++) workers.push(worker());
-    return Promise.all(workers).then(function () { return results; });
+    return Promise.all(workers).then(function () { return results.filter(Boolean); });
   }
 
   function stat(label, value, cls) {
@@ -135,7 +135,7 @@
     var verdictClass = s.broken > 0 ? 'fail' : (s.unverifiable > 0 ? 'warn' : 'pass');
     summaryEl.hidden = false;
     summaryEl.innerHTML =
-      '<div class="verdict ' + verdictClass + '">' + esc(s.verdict) + '</div>' +
+      '<div class="verdict ' + verdictClass + '">' + esc(s.verdict + (s.broken ? ' - ' + s.broken + ' broken link(s)' : s.unverifiable ? ' - ' + s.unverifiable + ' link(s) need manual checking' : ' - no broken links')) + '</div>' +
       stat('Total links', s.total, '') +
       stat('Working', s.ok, 'ok') +
       stat('Redirects', s.redirect, 'redirect') +
@@ -148,9 +148,9 @@
       html += '<section class="group ' + group + '"><h3>' + LABELS[group] + ' (' + items.length + ')</h3><ul>';
       items.forEach(function (r) {
         html += '<li><span class="code">' + esc(r.status) + '</span>' +
-          '<span><a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.url) + '</a>' +
+          '<span><a href="' + esc(r.resolved || r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.url) + '</a>' +
           (r.note ? '<br><span class="note">' + esc(r.note) + '</span>' : '') + '</span>' +
-          (r.slow ? '<span class="slow">slow ' + r.ms + ' ms</span>' : '<span class="slow">' + r.ms + ' ms</span>') +
+          (r.slow ? '<span class="slow">slow ' + (r.ms / 1000).toFixed(1) + 's</span>' : '') +
           '</li>';
       });
       html += '</ul></section>';

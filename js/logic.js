@@ -170,7 +170,7 @@ function githubApiUrlFor(value) {
   if (parts[2] === 'releases' && parts[3] === 'tag' && parts[4]) {
     return repoApi + '/releases/tags/' + enc(parts.slice(4).join('/'));
   }
-  if (parts[2] === 'releases') return repoApi + '/releases';
+  if (parts[2] === 'releases' && parts[3] === 'latest') return repoApi + '/releases/latest'; if (parts[2] === 'releases') return repoApi + '/releases'; if (parts[2] === 'actions' && parts[3] === 'workflows' && parts[4]) return repoApi + '/actions/workflows/' + enc(parts[4]);
   return null;
 }
 

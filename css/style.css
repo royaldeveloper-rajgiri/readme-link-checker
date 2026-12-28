@@ -59,3 +59,4 @@ code{background:#eef4f8;padding:1px 6px;border-radius:6px;font-size:13px}
 .group.unverifiable h3,.group.unverifiable .code{color:#b45309}
 .note{color:var(--muted);font-size:13px;line-height:1.45}
 .group li>span:nth-child(2){flex:1;min-width:0}
+.summary[hidden],.progress[hidden]{display:none}

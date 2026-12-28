@@ -19,7 +19,7 @@
   <section class="card">
     <h1>Check every link in a GitHub README</h1>
     <p class="sub">Paste a repository URL. We fetch its README, pull out every link,
-      and show which ones work, redirect, are broken, or are slow.</p>
+      and show which ones work, redirect, are broken, are slow, or could not be verified from the browser.</p>
     <div class="row">
       <input id="repoInput" type="text" inputmode="url" autocomplete="off"
              placeholder="https://github.com/owner/repository" aria-label="GitHub repository URL">
@@ -35,10 +35,10 @@
   <section class="card notes">
     <h2>How it works</h2>
     <ul>
-      <li>Reads the README from GitHub (main branch first, then master).</li>
+      <li>Reads the README from the repository's default branch through the GitHub API.</li>
       <li>Checks links gently — a few at a time, with a timeout, so servers are not hammered.</li>
       <li>Relative links like <code>docs/guide.md</code> are resolved against the repository.</li>
-      <li>Some sites block browser checks; those may show as broken even if they open normally.</li>
+      <li>Some sites block browser checks or rate-limit requests; those are shown as “Could not verify”, not broken.</li>
     </ul>
   </section>
 </main>

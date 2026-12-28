@@ -89,7 +89,7 @@ t('github api mapping for profile, repository, file and issue links', () => {
     'https://api.github.com/repos/o/r/contents/docs/guide.md?ref=main');
   assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/pull/12'),
     'https://api.github.com/repos/o/r/issues/12');
-  assert.strictEqual(L.githubApiUrlFor('https://example.com/o/r'), null);
+  assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/releases/latest'), 'https://api.github.com/repos/o/r/releases/latest'); assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/actions/workflows/test.yml/badge.svg'), 'https://api.github.com/repos/o/r/actions/workflows/test.yml'); assert.strictEqual(L.githubApiUrlFor('https://example.com/o/r'), null);
 });
 t('readme api url and base64 decoding', () => {
   assert.strictEqual(L.readmeApiUrl('o', 'r'), 'https://api.github.com/repos/o/r/readme');
