@@ -96,3 +96,14 @@ t('readme api url and base64 decoding', () => {
   assert.strictEqual(L.decodeBase64Utf8(Buffer.from('caf\u00e9 \u2713', 'utf8').toString('base64')), 'caf\u00e9 \u2713');
 });
 console.log('\n' + passed + ' tests passed');
+t('buildReport creates a grouped Markdown report', () => {
+  const report = L.buildReport([
+    { group: 'ok', status: 200, url: 'https://example.com' },
+    { group: 'broken', status: 404, url: 'docs/missing.md', resolved: 'https://raw.githubusercontent.com/o/r/main/docs/missing.md' }
+  ], 'o/r');
+  assert.ok(report.includes('# README link check: o/r'));
+  assert.ok(report.includes('Verdict: FAIL'));
+  assert.ok(report.includes('## Broken (1)'));
+  assert.ok(report.indexOf('## Broken') < report.indexOf('## Working'));
+});
+console.log(passed + ' tests passed including report builder');
