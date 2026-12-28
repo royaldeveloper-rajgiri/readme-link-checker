@@ -204,3 +204,67 @@
     run();
   }
 })();
+// Copy report: Raj's UI wiring for Abu's buildReport in logic.js.
+// Reads the rendered result rows, so the report always matches what is on screen.
+(function () {
+  var L = window.LinkCheckerLogic || window.Logic;
+  var copyBtn = document.getElementById('copyBtn');
+  var copyStatus = document.getElementById('copyStatus');
+  var checkBtn = document.getElementById('checkBtn');
+  var input = document.getElementById('repoInput');
+  var resultsEl = document.getElementById('results');
+  var summaryEl = document.getElementById('summary');
+  if (!copyBtn || !copyStatus || !L || !L.buildReport) return;
+
+  function collectResults() {
+    var out = [];
+    resultsEl.querySelectorAll('.group').forEach(function (section) {
+      var group = section.className.replace('group', '').trim();
+      section.querySelectorAll('li').forEach(function (row) {
+        var code = row.querySelector('.code');
+        var link = row.querySelector('a');
+        var note = row.querySelector('.note');
+        var slow = row.querySelector('.slow');
+        var seconds = slow ? parseFloat(slow.textContent.replace(/[^0-9.]/g, '')) : null;
+        out.push({
+          group: group,
+          category: group,
+          status: code ? code.textContent.trim() : '',
+          url: link ? link.textContent.trim() : '',
+          resolved: link ? link.href : '',
+          note: note ? note.textContent.trim() : '',
+          slow: !!slow,
+          ms: seconds ? Math.round(seconds * 1000) : null
+        });
+      });
+    });
+    return out;
+  }
+
+  function syncCopyBtn() {
+    var hasResults = !summaryEl.hidden && !!resultsEl.querySelector('.group li');
+    copyBtn.disabled = !hasResults;
+    if (!hasResults) copyStatus.textContent = '';
+  }
+
+  new MutationObserver(syncCopyBtn).observe(resultsEl, { childList: true });
+  new MutationObserver(syncCopyBtn).observe(summaryEl, { attributes: true, attributeFilter: ['hidden'] });
+  checkBtn.addEventListener('click', function () {
+    copyBtn.disabled = true;
+    copyStatus.textContent = '';
+  });
+
+  copyBtn.addEventListener('click', function () {
+    var results = collectResults();
+    if (!results.length) return;
+    var parsed = L.parseRepoUrl ? L.parseRepoUrl(input.value) : null;
+    var label = parsed ? parsed.owner + '/' + parsed.repo : input.value.trim();
+    navigator.clipboard.writeText(L.buildReport(results, label)).then(function () {
+      copyStatus.textContent = 'Report copied.';
+    }).catch(function () {
+      copyStatus.textContent = 'Could not copy — your browser blocked clipboard access.';
+    });
+  });
+
+  syncCopyBtn();
+})();
