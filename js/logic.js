@@ -209,3 +209,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 if (typeof window !== 'undefined') window.Logic = Logic;
 if (typeof window !== 'undefined') window.LinkCheckerLogic = Logic;
 Logic.classify = classifyStatus;
+Logic.buildReport = function (results, repoLabel) {
+  var summary = summarize(results || []);
+  var labels = { broken: 'Broken', unverifiable: 'Could not verify', redirect: 'Redirected', ok: 'Working' };
+  var lines = [
+    '# README link check' + (repoLabel ? ': ' + repoLabel : ''),
+    '',
+    'Verdict: ' + summary.verdict,
+    'Total: ' + summary.total + ' | Working: ' + summary.ok + ' | Redirected: ' + summary.redirect + ' | Could not verify: ' + summary.unverifiable + ' | Broken: ' + summary.broken
+  ];
+  ['broken', 'unverifiable', 'redirect', 'ok'].forEach(function (group) {
+    var items = (results || []).filter(function (result) { return (result.group || result.category) === group; });
+    if (!items.length) return;
+    lines.push('', '## ' + labels[group] + ' (' + items.length + ')');
+    items.forEach(function (result) {
+      var line = '- [' + result.status + '] ' + (result.resolved || result.url);
+      if (result.note) line += ' - ' + result.note;
+      lines.push(line);
+    });
+  });
+  return lines.join('\n');
+};
