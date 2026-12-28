@@ -52,3 +52,10 @@ code{background:#eef4f8;padding:1px 6px;border-radius:6px;font-size:13px}
   .summary{grid-template-columns:repeat(2,1fr)}
   .card,.group{padding:16px}
 }
+
+.summary{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.verdict.warn{background:#fff4e0;color:#8a5a00}
+.stat.unverifiable b{color:#b45309}
+.group.unverifiable h3,.group.unverifiable .code{color:#b45309}
+.note{color:var(--muted);font-size:13px;line-height:1.45}
+.group li>span:nth-child(2){flex:1;min-width:0}

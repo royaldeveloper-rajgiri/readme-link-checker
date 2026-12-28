@@ -1,6 +1,6 @@
 # README Link Checker
 
-**Live demo:** https://royaldeveloper-rajgiri.github.io/readme-link-checker/ <!-- placeholder until GitHub Pages is enabled -->
+**Live demo:** https://royaldeveloper-rajgiri.github.io/readme-link-checker/
 
 Paste a GitHub repository URL and check every link in its README — which ones work,
 which redirect, which are broken, and which are slow. Built as a small 7-day
@@ -8,12 +8,12 @@ collaboration project: one person builds, a partner guides the UI and spots mist
 
 ## Features
 
-- Fetches `README.md` from GitHub (`main` branch first, then `master`)
-- Extracts Markdown links, images, HTML `href`/`src`, and autolinks
+- Fetches the README from the repository's default branch through the GitHub API, with a raw-file fallback
+- Extracts Markdown links, images, reference-style links, HTML `href`/`src`, autolinks and bare URLs, while ignoring code examples
 - Resolves relative links (e.g. `docs/guide.md`) against the repository
 - Checks links gently: limited concurrency + timeout, servers are not hammered
 - Clear loading, progress, and error states (empty input, private/missing repo, no README)
-- Results grouped **OK / Redirect / Broken** with HTTP status and a pass/fail summary
+- Results grouped **Working / Redirected / Could not verify / Broken** with HTTP status and a clear verdict
 - Slow links (over 3 seconds) are flagged
 - No backend, no sign-up, no tracking — plain HTML, CSS, and JavaScript
 
@@ -33,9 +33,9 @@ node tests/logic.test.js
 
 ## Limitations
 
-- Some websites block browser-based checks (CORS); those links may show as
-  broken even though they open normally in a tab.
-- Only the README on `main`/`master` is checked.
+- Some websites block browser-based checks (CORS), require sign-in, or rate-limit requests; those links are
+  shown as “Could not verify” rather than broken. Open those links manually to confirm them.
+- The unauthenticated GitHub API is rate-limited. If that limit is reached, the checker falls back to raw README files on `main` or `master`.
 
 ## Credit
 

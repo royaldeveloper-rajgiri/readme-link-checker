@@ -1,6 +1,6 @@
 'use strict';
 (function () {
-  var L = window.LinkCheckerLogic;
+  var L = window.LinkCheckerLogic || window.Logic;
   var input = document.getElementById('repoInput');
   var btn = document.getElementById('checkBtn');
   var statusEl = document.getElementById('status');
@@ -8,116 +8,182 @@
   var bar = document.getElementById('progressBar');
   var summaryEl = document.getElementById('summary');
   var resultsEl = document.getElementById('results');
-  var TIMEOUT = 8000, CONCURRENCY = 4;
+  var TIMEOUT = 10000, CONCURRENCY = 6;
+  var LABELS = { broken: 'Broken', unverifiable: 'Could not verify', redirect: 'Redirected', ok: 'Working' };
+  var ORDER = ['broken', 'unverifiable', 'redirect', 'ok'];
 
   function setStatus(msg, isError) {
     statusEl.textContent = msg || '';
     statusEl.className = 'status' + (isError ? ' error' : '');
   }
+
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 
-  function fetchWithTimeout(url, ms) {
+  function fetchWithTimeout(url, options) {
     var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, ms);
+    var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
     var start = Date.now();
-    return fetch(url, { method: 'GET', signal: ctrl.signal, redirect: 'follow' })
-      .then(function (res) {
-        clearTimeout(timer);
-        // We only need the status; stop downloading the body.
-        if (res.body && res.body.cancel) res.body.cancel().catch(function () {});
-        return { status: res.status, redirected: res.redirected, ms: Date.now() - start };
-      })
-      .catch(function () {
-        clearTimeout(timer);
-        return { status: 0, redirected: false, ms: Date.now() - start };
-      });
+    var opts = options || {};
+    opts.method = 'GET';
+    opts.signal = ctrl.signal;
+    opts.redirect = 'follow';
+    return fetch(url, opts).then(function (res) {
+      clearTimeout(timer);
+      if (res.body && res.body.cancel) res.body.cancel().catch(function () {});
+      return { status: res.status, redirected: res.redirected, finalUrl: res.url, ms: Date.now() - start };
+    }).catch(function () {
+      clearTimeout(timer);
+      return { status: 0, redirected: false, finalUrl: '', ms: Date.now() - start };
+    });
+  }
+
+  function branchFromDownloadUrl(url, owner, repo, path) {
+    var prefix = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/';
+    if (!url || url.indexOf(prefix) !== 0) return 'main';
+    var rest = url.slice(prefix.length);
+    var suffix = '/' + path;
+    if (path && rest.slice(-suffix.length) === suffix) return rest.slice(0, -suffix.length) || 'main';
+    return rest.split('/')[0] || 'main';
+  }
+
+  function fetchReadmeFromRaw(owner, repo) {
+    var urls = L.rawReadmeUrls(owner, repo);
+    var index = 0;
+    function attempt() {
+      if (index >= urls.length) return Promise.resolve(null);
+      var url = urls[index++];
+      return fetch(url).then(function (res) {
+        if (!res.ok) return attempt();
+        return res.text().then(function (text) {
+          var parts = url.split('/');
+          return { text: text, branch: parts[5], path: parts.slice(6).join('/') };
+        });
+      }).catch(attempt);
+    }
+    return attempt();
   }
 
   function fetchReadme(owner, repo) {
-    var urls = L.rawReadmeUrls(owner, repo);
-    var i = 0;
-    function next() {
-      if (i >= urls.length) return Promise.resolve(null);
-      var url = urls[i++];
-      var branch = url.indexOf('/master/') !== -1 ? 'master' : 'main';
-      return fetch(url).then(function (res) {
-        if (!res.ok) return next();
-        return res.text().then(function (text) { return { text: text, branch: branch }; });
-      }).catch(next);
-    }
-    return next();
+    return fetch(L.readmeApiUrl(owner, repo), {
+      headers: { Accept: 'application/vnd.github+json' }
+    }).then(function (res) {
+      if (res.status === 404) return null;
+      if (!res.ok) return fetchReadmeFromRaw(owner, repo);
+      return res.json().then(function (data) {
+        if (!data || !data.content) return fetchReadmeFromRaw(owner, repo);
+        return {
+          text: L.decodeBase64Utf8(data.content),
+          branch: branchFromDownloadUrl(data.download_url, owner, repo, data.path),
+          path: data.path || 'README.md'
+        };
+      });
+    }).catch(function () { return fetchReadmeFromRaw(owner, repo); });
   }
 
-  function checkAll(links, owner, repo, branch, onProgress) {
-    var results = new Array(links.length), index = 0, done = 0;
+  function checkOne(link, owner, repo, branch, readmePath) {
+    var url = L.resolveLink(link.url, owner, repo, branch, readmePath);
+    if (!url) return Promise.resolve(null);
+    var apiUrl = L.githubApiUrlFor(url);
+    var options = apiUrl ? { headers: { Accept: 'application/vnd.github+json' } } : {};
+    return fetchWithTimeout(apiUrl || url, options).then(function (r) {
+      var category = L.classifyStatus(r.status, r.redirected && !apiUrl, r.ms).group;
+      
+      var note = '';
+      if (r.status === 0) {
+        note = 'CORS, a network error or a timeout prevented verification from the browser. This does not prove the link is broken.';
+      } else if (category === 'unverifiable') {
+        note = 'The site blocked or rate-limited this browser check. Open the link manually to verify it.';
+      } else if (category === 'redirect' && r.finalUrl && r.finalUrl !== url) {
+        note = 'Redirects to ' + r.finalUrl;
+      }
+      return {
+        url: url, text: link.text, status: r.status || 'ERR', ms: r.ms,
+        category: category, group: category, slow: r.ms > 3000, note: note
+      };
+    });
+  }
+
+  function checkAll(links, owner, repo, branch, readmePath, onProgress) {
+    var results = [];
+    var queue = links.slice();
+    var done = 0;
     function worker() {
-      if (index >= links.length) return Promise.resolve();
-      var i = index++;
-      var resolved = L.resolveLink(links[i].url, owner, repo, branch);
-      return fetchWithTimeout(resolved, TIMEOUT).then(function (r) {
-        var c = L.classify(r.status, r.redirected, r.ms);
-        results[i] = { url: links[i].url, resolved: resolved, text: links[i].text,
-          status: r.status, ms: r.ms, group: c.group, slow: c.slow };
-        done++; onProgress(done, links.length);
+      if (!queue.length) return Promise.resolve();
+      var link = queue.shift();
+      return checkOne(link, owner, repo, branch, readmePath).then(function (r) {
+        if (r) results.push(r);
+        done++;
+        if (onProgress) onProgress(done, links.length);
         return worker();
       });
     }
     var workers = [];
-    for (var w = 0; w < Math.min(CONCURRENCY, links.length); w++) workers.push(worker());
+    for (var i = 0; i < Math.min(CONCURRENCY, links.length); i++) workers.push(worker());
     return Promise.all(workers).then(function () { return results; });
+  }
+
+  function stat(label, value, cls) {
+    return '<div class="stat ' + cls + '"><b>' + value + '</b><span>' + label + '</span></div>';
   }
 
   function render(results) {
     var s = L.summarize(results);
+    var verdictClass = s.broken > 0 ? 'fail' : (s.unverifiable > 0 ? 'warn' : 'pass');
     summaryEl.hidden = false;
     summaryEl.innerHTML =
-      '<div class="stat"><b>' + s.total + '</b><span>Total links</span></div>' +
-      '<div class="stat ok"><b>' + s.ok + '</b><span>OK</span></div>' +
-      '<div class="stat redirect"><b>' + s.redirect + '</b><span>Redirect</span></div>' +
-      '<div class="stat broken"><b>' + s.broken + '</b><span>Broken</span></div>' +
-      '<div class="verdict ' + (s.pass ? 'pass' : 'fail') + '">' +
-      (s.pass ? 'PASS — no broken links' : 'FAIL — ' + s.broken + ' broken link(s) to fix') + '</div>';
-
-    var groups = [['broken', 'Broken links'], ['redirect', 'Redirected links'], ['ok', 'Working links']];
-    resultsEl.innerHTML = groups.map(function (g) {
-      var items = results.filter(function (r) { return r.group === g[0]; });
-      if (!items.length) return '';
-      return '<section class="group ' + g[0] + '"><h3>' + g[1] + ' (' + items.length + ')</h3><ul>' +
-        items.map(function (r) {
-          return '<li><span class="code">' + (r.status || 'ERR') + '</span>' +
-            '<a href="' + esc(r.resolved) + '" target="_blank" rel="noopener noreferrer">' + esc(r.url) + '</a>' +
-            (r.slow ? '<span class="slow">slow ' + (r.ms / 1000).toFixed(1) + 's</span>' : '') + '</li>';
-        }).join('') + '</ul></section>';
-    }).join('');
+      '<div class="verdict ' + verdictClass + '">' + esc(s.verdict) + '</div>' +
+      stat('Total links', s.total, '') +
+      stat('Working', s.ok, 'ok') +
+      stat('Redirects', s.redirect, 'redirect') +
+      stat('Could not verify', s.unverifiable, 'unverifiable') +
+      stat('Broken', s.broken, 'broken');
+    var html = '';
+    ORDER.forEach(function (group) {
+      var items = results.filter(function (r) { return r.category === group; });
+      if (!items.length) return;
+      html += '<section class="group ' + group + '"><h3>' + LABELS[group] + ' (' + items.length + ')</h3><ul>';
+      items.forEach(function (r) {
+        html += '<li><span class="code">' + esc(r.status) + '</span>' +
+          '<span><a href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.url) + '</a>' +
+          (r.note ? '<br><span class="note">' + esc(r.note) + '</span>' : '') + '</span>' +
+          (r.slow ? '<span class="slow">slow ' + r.ms + ' ms</span>' : '<span class="slow">' + r.ms + ' ms</span>') +
+          '</li>';
+      });
+      html += '</ul></section>';
+    });
+    resultsEl.innerHTML = html;
   }
 
   function run() {
     var parsed = L.parseRepoUrl(input.value);
-    summaryEl.hidden = true; resultsEl.innerHTML = '';
+    summaryEl.hidden = true;
+    resultsEl.innerHTML = '';
     if (!input.value.trim()) { setStatus('Please paste a GitHub repository URL first.', true); return; }
-    if (!parsed) { setStatus('That does not look like a GitHub repository URL. Example: https://github.com/owner/repository', true); return; }
-
+    if (!parsed) {
+      setStatus('That does not look like a GitHub repository URL. Example: https://github.com/owner/repository', true);
+      return;
+    }
     btn.disabled = true;
-    progress.hidden = false; bar.style.width = '5%';
-    setStatus('Fetching README from ' + parsed.owner + '/' + parsed.repo + ' …');
-
+    progress.hidden = false;
+    bar.style.width = '5%';
+    setStatus('Fetching README from ' + parsed.owner + '/' + parsed.repo + ' \u2026');
     fetchReadme(parsed.owner, parsed.repo).then(function (readme) {
       if (!readme) {
-        throw new Error('No README found. The repository may be private, may not exist, or has no README.md on main/master.');
+        throw new Error('No README was found. The repository may be private, may not exist, or may not have a README on its default branch.');
       }
       var links = L.extractLinks(readme.text);
       if (!links.length) {
         setStatus('README found, but it contains no links to check.');
-        progress.hidden = true; btn.disabled = false; return;
+        return null;
       }
-      setStatus('Checking ' + links.length + ' link(s) …');
-      return checkAll(links, parsed.owner, parsed.repo, readme.branch, function (done, total) {
+      setStatus('Checking ' + links.length + ' link(s) \u2026');
+      return checkAll(links, parsed.owner, parsed.repo, readme.branch, readme.path, function (done, total) {
         bar.style.width = Math.round(done / total * 100) + '%';
-        setStatus('Checking links … ' + done + ' / ' + total);
+        setStatus('Checking links \u2026 ' + done + ' / ' + total);
       }).then(function (results) {
         render(results);
         setStatus('Done. Checked ' + results.length + ' link(s) in ' + parsed.owner + '/' + parsed.repo + '.');
@@ -125,10 +191,16 @@
     }).catch(function (err) {
       setStatus(err.message || 'Something went wrong. Please check the URL and your connection, then try again.', true);
     }).then(function () {
-      progress.hidden = true; btn.disabled = false;
+      progress.hidden = true;
+      btn.disabled = false;
     });
   }
 
   btn.addEventListener('click', run);
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+  var shared = new URLSearchParams(location.search).get('repo');
+  if (shared && L.parseRepoUrl(shared)) {
+    input.value = shared;
+    run();
+  }
 })();
