@@ -53,7 +53,7 @@ function readmeApiUrl(owner, repo) {
 function rawReadmeUrls(owner, repo) {
   var base = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/';
   return [base + 'main/README.md', base + 'master/README.md',
-          base + 'main/readme.md', base + 'master/readme.md'];
+          base + 'main/readme.md', base + 'master/readme.md', base + 'main/README', base + 'master/README', base + 'main/README.markdown', base + 'master/README.markdown', base + 'main/.github/README.md', base + 'master/.github/README.md', base + 'main/docs/README.md', base + 'master/docs/README.md'];
 }
 
 function decodeBase64Utf8(value) {

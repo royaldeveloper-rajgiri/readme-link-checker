@@ -92,7 +92,7 @@ t('github api mapping for profile, repository, file and issue links', () => {
   assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/releases/latest'), 'https://api.github.com/repos/o/r/releases/latest'); assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/actions/workflows/test.yml/badge.svg'), 'https://api.github.com/repos/o/r/actions/workflows/test.yml'); assert.strictEqual(L.githubApiUrlFor('https://example.com/o/r'), null);
 });
 t('readme api url and base64 decoding', () => {
-  assert.strictEqual(L.readmeApiUrl('o', 'r'), 'https://api.github.com/repos/o/r/readme');
+  assert.strictEqual(L.readmeApiUrl('o', 'r'), 'https://api.github.com/repos/o/r/readme'); assert.ok(L.rawReadmeUrls('o', 'r').includes('https://raw.githubusercontent.com/o/r/master/README')); assert.ok(L.rawReadmeUrls('o', 'r').includes('https://raw.githubusercontent.com/o/r/main/.github/README.md'));
   assert.strictEqual(L.decodeBase64Utf8(Buffer.from('caf\u00e9 \u2713', 'utf8').toString('base64')), 'caf\u00e9 \u2713');
 });
 console.log('\n' + passed + ' tests passed');
