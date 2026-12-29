@@ -65,3 +65,7 @@ button.secondary{background:#fff;color:var(--blue);border:1.5px solid var(--blue
 button.secondary:hover{background:#eaf6fc}
 button.secondary:disabled{color:#9fc9dd;border-color:#cfe3ee;background:#f4f8fb;cursor:not-allowed}
 .copy-status{color:var(--muted);font-size:14px}
+.toggle-working{width:auto;padding:4px 12px;font-size:13px;border-radius:999px;vertical-align:middle}
+.toggle-working:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+
