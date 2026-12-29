@@ -268,3 +268,40 @@
 
   syncCopyBtn();
 })();
+// Collapse the Working links by default so long reports stay focused on
+// the links that need attention. The count stays visible in the heading.
+(function () {
+  var resultsEl = document.getElementById('results');
+  if (!resultsEl) return;
+
+  function collapseWorking() {
+    var section = resultsEl.querySelector('.group.ok');
+    if (!section || section.querySelector('.toggle-working')) return;
+    var heading = section.querySelector('h3');
+    var list = section.querySelector('ul');
+    if (!heading || !list || !list.children.length) return;
+
+    list.id = 'working-list';
+    list.hidden = true;
+
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'toggle-working';
+    toggle.textContent = 'Show';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', 'working-list');
+    toggle.setAttribute('aria-label', 'Show working links');
+    toggle.addEventListener('click', function () {
+      var expanded = toggle.getAttribute('aria-expanded') === 'true';
+      toggle.setAttribute('aria-expanded', String(!expanded));
+      toggle.setAttribute('aria-label', expanded ? 'Show working links' : 'Hide working links');
+      toggle.textContent = expanded ? 'Show' : 'Hide';
+      list.hidden = expanded;
+    });
+    heading.appendChild(document.createTextNode(' '));
+    heading.appendChild(toggle);
+  }
+
+  new MutationObserver(collapseWorking).observe(resultsEl, { childList: true });
+  collapseWorking();
+})();
