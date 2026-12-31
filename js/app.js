@@ -23,6 +23,14 @@
     });
   }
 
+  function publicFetch(url, options) {
+    var opts = Object.assign({}, options, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer'
+    });
+    return fetch(url, opts);
+  }
+
   function fetchWithTimeout(url, options) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
@@ -31,7 +39,7 @@
     opts.method = 'GET';
     opts.signal = ctrl.signal;
     opts.redirect = 'follow';
-    return fetch(url, opts).then(function (res) {
+    return publicFetch(url, opts).then(function (res) {
       clearTimeout(timer);
       if (res.body && res.body.cancel) res.body.cancel().catch(function () {});
       return { status: res.status, redirected: res.redirected, finalUrl: res.url, ms: Date.now() - start };
@@ -56,7 +64,7 @@
     function attempt() {
       if (index >= urls.length) return Promise.resolve(null);
       var url = urls[index++];
-      return fetch(url).then(function (res) {
+      return publicFetch(url).then(function (res) {
         if (!res.ok) return attempt();
         return res.text().then(function (text) {
           var parts = url.split('/');
@@ -68,7 +76,7 @@
   }
 
   function fetchReadme(owner, repo) {
-    return fetch(L.readmeApiUrl(owner, repo), {
+    return publicFetch(L.readmeApiUrl(owner, repo), {
       headers: { Accept: 'application/vnd.github+json' }
     }).then(function (res) {
       if (res.status === 404) return null;
