@@ -16,7 +16,8 @@ collaboration project: one person builds, a partner guides the UI and spots mist
 - Results grouped **Working / Redirected / Could not verify / Broken** with HTTP status and a clear verdict
 - Slow links (over 3 seconds) are flagged
 - Copy report copies a grouped Markdown report to share
-- No backend, no sign-up, no tracking — plain HTML, CSS, and JavaScript
+- No backend, no sign-up, no tracking by the app - plain HTML, CSS, and JavaScript
+- README downloads and link checks make direct requests from your browser without cookies or a Referer header. Destination servers can still see your IP address and request URL; browser CORS restrictions still apply.
 
 ## Run locally
 
@@ -30,6 +31,7 @@ npx serve .
 
 ```bash
 node tests/logic.test.js
+node tests/app.test.js
 ```
 
 ## Limitations
