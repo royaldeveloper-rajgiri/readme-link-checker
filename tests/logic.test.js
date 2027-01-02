@@ -48,7 +48,10 @@ t('resolve parent, root-relative and readme-directory links', () => {
     'https://raw.githubusercontent.com/o/r/main/LICENSE');
   assert.strictEqual(L.resolveLink('guide.md', 'o', 'r', 'develop', '.github/README.md'),
     'https://raw.githubusercontent.com/o/r/develop/.github/guide.md');
-  assert.strictEqual(L.resolveLink('/other/project', 'o', 'r'), 'https://github.com/other/project');
+  // Root-relative links are relative to the repository root (GitHub README
+  // behaviour), so /other/project is that folder in this repo, checked via
+  // the contents API, not the github.com/other/project page.
+  assert.strictEqual(L.resolveLink('/other/project', 'o', 'r'), 'https://github.com/o/r/tree/main/other/project');
   assert.strictEqual(L.resolveLink('//cdn.example.com/a.js', 'o', 'r'), 'https://cdn.example.com/a.js');
 });
 t('classify ok / redirect / broken / slow', () => {
@@ -107,3 +110,66 @@ t('buildReport creates a grouped Markdown report', () => {
   assert.ok(report.indexOf('## Broken') < report.indexOf('## Working'));
 });
 console.log(passed + ' tests passed including report builder');
+
+t('folder links resolve to tree urls checked via the contents api, not raw', () => {
+  // raw.githubusercontent.com serves only files, so docs/ used to 404.
+  assert.strictEqual(L.resolveLink('docs/', 'o', 'r', 'main'),
+    'https://github.com/o/r/tree/main/docs');
+  assert.strictEqual(L.githubApiUrlFor(L.resolveLink('docs/', 'o', 'r', 'main')),
+    'https://api.github.com/repos/o/r/contents/docs?ref=main');
+  assert.strictEqual(L.resolveLink('docs', 'o', 'r', 'main'),
+    'https://github.com/o/r/tree/main/docs');
+  assert.strictEqual(L.resolveLink('examples/demo/', 'o', 'r', 'main', 'docs/README.md'),
+    'https://github.com/o/r/tree/main/docs/examples/demo');
+  assert.strictEqual(L.resolveLink('./', 'o', 'r', 'main'),
+    'https://github.com/o/r/tree/main');
+  assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/tree/main'),
+    'https://api.github.com/repos/o/r/contents?ref=main');
+});
+t('parent-relative links escaping the repo root reach repo pages', () => {
+  assert.strictEqual(L.resolveLink('../../issues', 'o', 'r', 'main'),
+    'https://github.com/o/r/issues');
+  assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/issues'),
+    'https://api.github.com/repos/o/r/issues');
+  assert.strictEqual(L.resolveLink('../../pulls', 'o', 'r', 'main', 'README.md'),
+    'https://github.com/o/r/pulls');
+  assert.strictEqual(L.githubApiUrlFor('https://github.com/o/r/pulls'),
+    'https://api.github.com/repos/o/r/pulls');
+  assert.strictEqual(L.resolveLink('../../../../other/project', 'o', 'r', 'main'),
+    'https://github.com/other/project');
+  assert.strictEqual(L.githubApiUrlFor('https://github.com/other/project'),
+    'https://api.github.com/repos/other/project');
+});
+t('root-relative links resolve inside this repository', () => {
+  assert.strictEqual(L.resolveLink('/docs/file.md', 'o', 'r', 'main'),
+    'https://github.com/o/r/blob/main/docs/file.md');
+  assert.strictEqual(L.githubApiUrlFor(L.resolveLink('/docs/file.md', 'o', 'r', 'main')),
+    'https://api.github.com/repos/o/r/contents/docs/file.md?ref=main');
+  assert.strictEqual(L.resolveLink('/docs/', 'o', 'r', 'main'),
+    'https://github.com/o/r/tree/main/docs');
+  assert.strictEqual(L.resolveLink('/LICENSE', 'o', 'r', 'main'),
+    'https://github.com/o/r/blob/main/LICENSE');
+});
+t('normal relative file links still resolve to raw urls', () => {
+  assert.strictEqual(L.resolveLink('docs/guide.md', 'o', 'r', 'main'),
+    'https://raw.githubusercontent.com/o/r/main/docs/guide.md');
+  assert.strictEqual(L.resolveLink('img/logo.png', 'o', 'r', 'main'),
+    'https://raw.githubusercontent.com/o/r/main/img/logo.png');
+  assert.strictEqual(L.resolveLink('../LICENSE', 'o', 'r', 'main', 'docs/README.md'),
+    'https://raw.githubusercontent.com/o/r/main/LICENSE');
+  assert.strictEqual(L.resolveLink('LICENSE', 'o', 'r', 'main'),
+    'https://raw.githubusercontent.com/o/r/main/LICENSE');
+});
+t('copy report names the checked repository, not the edited input', () => {
+  // Checked o/r, then the input box was edited to a different repository.
+  assert.strictEqual(L.reportRepoLabel('o/r', 'https://github.com/other/project'), 'o/r');
+  const report = L.buildReport(
+    [{ group: 'ok', status: 200, url: 'docs/' }],
+    L.reportRepoLabel('o/r', 'other/project'));
+  assert.ok(report.includes('# README link check: o/r'));
+  assert.ok(!report.includes('other/project'));
+  // Fallback only when no check has completed yet.
+  assert.strictEqual(L.reportRepoLabel('', 'https://github.com/a/b'), 'a/b');
+  assert.strictEqual(L.reportRepoLabel(null, 'a/b'), 'a/b');
+});
+console.log(passed + ' tests passed in total');

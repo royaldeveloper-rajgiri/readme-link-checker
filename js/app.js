@@ -168,6 +168,9 @@
       return;
     }
     btn.disabled = true;
+    // Clear any previous checked-repo label; it is set again only when this
+    // check completes, so Copy report can never name a stale repository.
+    summaryEl.dataset.repoLabel = '';
     progress.hidden = false;
     bar.style.width = '5%';
     setStatus('Fetching README from ' + parsed.owner + '/' + parsed.repo + ' \u2026');
@@ -185,6 +188,9 @@
         bar.style.width = Math.round(done / total * 100) + '%';
         setStatus('Checking links \u2026 ' + done + ' / ' + total);
       }).then(function (results) {
+        // Record the repository these results belong to. Copy report reads
+        // this, not the input box, which may be edited after the check.
+        summaryEl.dataset.repoLabel = parsed.owner + '/' + parsed.repo;
         render(results);
         setStatus('Done. Checked ' + results.length + ' link(s) in ' + parsed.owner + '/' + parsed.repo + '.');
       });
@@ -257,8 +263,13 @@
   copyBtn.addEventListener('click', function () {
     var results = collectResults();
     if (!results.length) return;
-    var parsed = L.parseRepoUrl ? L.parseRepoUrl(input.value) : null;
-    var label = parsed ? parsed.owner + '/' + parsed.repo : input.value.trim();
+    // Name the repository that was actually checked (recorded on the
+    // summary when the check completed), even if the input box has since
+    // been edited to a different repository.
+    var checkedLabel = summaryEl.dataset ? summaryEl.dataset.repoLabel : '';
+    var label = L.reportRepoLabel
+      ? L.reportRepoLabel(checkedLabel, input.value)
+      : (checkedLabel || input.value.trim());
     navigator.clipboard.writeText(L.buildReport(results, label)).then(function () {
       copyStatus.textContent = 'Report copied.';
     }).catch(function () {

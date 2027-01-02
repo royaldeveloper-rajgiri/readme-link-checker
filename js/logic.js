@@ -122,6 +122,39 @@ function extractLinks(markdown) {
   return found;
 }
 
+var EXTENSIONLESS_FILES = {
+  license: true, licence: true, copying: true, notice: true, readme: true,
+  changelog: true, contributing: true, 'code_of_conduct': true,
+  makefile: true, dockerfile: true, authors: true, install: true,
+  news: true, todo: true, gemfile: true, rakefile: true, procfile: true,
+  '.gitignore': true, '.gitattributes': true, '.editorconfig': true,
+  '.npmignore': true, '.dockerignore': true, '.env.example': true
+};
+
+function encodePath(path) {
+  return path.split('/').map(function (part) {
+    try { part = decodeURIComponent(part); } catch (e) { /* keep as-is */ }
+    return encodeURIComponent(part);
+  }).join('/');
+}
+
+// A repo path is a folder when it ends in '/', or when its last segment has
+// no file extension and is not a well-known extensionless file (LICENSE...).
+// Folder links must not go to raw.githubusercontent.com, which serves only
+// files and 404s on directories; a tree URL is mapped to the contents API
+// by githubApiUrlFor, which succeeds for both folders and files.
+function isFolderPath(path, trailingSlash) {
+  if (trailingSlash) return true;
+  var base = path.split('/').pop() || '';
+  if (!base) return true;
+  if (base === '.github') return true;
+  var lower = base.toLowerCase();
+  if (EXTENSIONLESS_FILES[lower]) return false;
+  if (/^(license|licence|copying|notice)[-_.]/.test(lower)) return false;
+  if (base.charAt(0) === '.' && base.indexOf('.', 1) === -1) return false;
+  return !/\.[A-Za-z0-9]{1,10}$/.test(base);
+}
+
 function resolveLink(href, owner, repo, branch, readmePath) {
   if (!href) return null;
   href = href.trim();
@@ -129,18 +162,66 @@ function resolveLink(href, owner, repo, branch, readmePath) {
   if (/^(mailto:|tel:|javascript:|data:)/i.test(href)) return null;
   if (/^https?:\/\//i.test(href)) return href;
   if (href.indexOf('//') === 0) return 'https:' + href;
-  if (href.charAt(0) === '/') return 'https://github.com' + href;
+  branch = branch || 'main';
+  var suffixAt = href.search(/[?#]/);
+  var pathPart = suffixAt === -1 ? href : href.slice(0, suffixAt);
+  var suffix = suffixAt === -1 ? '' : href.slice(suffixAt);
+  var trailingSlash = pathPart.length > 1 && pathPart.charAt(pathPart.length - 1) === '/';
+  var repoPage = 'https://github.com/' + encodeURIComponent(owner) + '/' +
+    encodeURIComponent(repo);
+
+  // Root-relative links in a README are relative to the repository root,
+  // e.g. /docs/file.md is that file in this repo, not github.com/docs/...
+  // Blob/tree URLs are checked through the contents API (githubApiUrlFor).
+  if (pathPart.charAt(0) === '/') {
+    var rootPath = pathPart.replace(/^\/+/, '').replace(/\/+$/, '');
+    if (!rootPath) return repoPage + suffix;
+    var rootKind = isFolderPath(rootPath, trailingSlash) ? 'tree' : 'blob';
+    return repoPage + '/' + rootKind + '/' + encodeURIComponent(branch) +
+      '/' + encodePath(rootPath) + suffix;
+  }
+
+  // Normalise the link against the README's directory inside the repo.
   var directory = '';
   if (readmePath && readmePath.indexOf('/') !== -1) {
     directory = readmePath.slice(0, readmePath.lastIndexOf('/') + 1);
   }
-  var base = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/' +
-    (branch || 'main') + '/' + directory;
-  try {
-    return new URL(href.replace(/ /g, '%20'), base).href;
-  } catch (e) {
-    return base + href.replace(/^\.\//, '');
+  var segments = directory ? directory.replace(/\/$/, '').split('/') : [];
+  var escapesRoot = false;
+  pathPart.split('/').forEach(function (segment) {
+    if (!segment || segment === '.') return;
+    if (segment === '..') {
+      if (segments.length) segments.pop();
+      else escapesRoot = true;
+    } else {
+      segments.push(segment);
+    }
+  });
+
+  if (escapesRoot) {
+    // e.g. ../../issues from a root README is the repository's Issues page.
+    // Resolve exactly as GitHub renders it: against the README's blob URL.
+    var blobBase = repoPage + '/blob/' + encodeURIComponent(branch) + '/' +
+      encodePath(readmePath || 'README.md');
+    try {
+      return new URL(pathPart.replace(/ /g, '%20'), blobBase).href + suffix;
+    } catch (e) {
+      return repoPage + suffix;
+    }
   }
+
+  var repoPath = segments.join('/');
+  if (!repoPath) {
+    return repoPage + '/tree/' + encodeURIComponent(branch) + suffix;
+  }
+  if (isFolderPath(repoPath, trailingSlash)) {
+    return repoPage + '/tree/' + encodeURIComponent(branch) + '/' +
+      encodePath(repoPath) + suffix;
+  }
+  // Plain relative file links keep the fast raw URL, as before.
+  return 'https://raw.githubusercontent.com/' + encodeURIComponent(owner) +
+    '/' + encodeURIComponent(repo) + '/' + encodeURIComponent(branch) +
+    '/' + encodePath(repoPath) + suffix;
 }
 
 function githubApiUrlFor(value) {
@@ -163,7 +244,18 @@ function githubApiUrlFor(value) {
   if ((parts[2] === 'issues' || parts[2] === 'pull') && /^\d+$/.test(parts[3] || '')) {
     return repoApi + '/issues/' + parts[3];
   }
-  if ((parts[2] === 'blob' || parts[2] === 'tree') && parts.length > 4) {
+  // Repository pages reached by parent-relative links such as ../../issues.
+  // Fetching the github.com page itself is CORS-blocked from the browser,
+  // so check the equivalent API list, which succeeds when the repo exists.
+  var repoPages = { issues: '/issues', pulls: '/pulls', actions: '/actions',
+    branches: '/branches', tags: '/tags', commits: '/commits',
+    contributors: '/contributors', forks: '/forks',
+    stargazers: '/stargazers', labels: '/labels', milestones: '/milestones' };
+  if (repoPages[parts[2]] && (parts.length === 3 || parts[3] === 'new')) {
+    return repoApi + repoPages[parts[2]];
+  }
+  if ((parts[2] === 'blob' || parts[2] === 'tree') && parts.length >= 4) {
+    if (parts.length === 4) return repoApi + '/contents?ref=' + enc(parts[3]);
     var path = parts.slice(4).map(enc).join('/');
     return repoApi + '/contents/' + path + '?ref=' + enc(parts[3]);
   }
@@ -200,10 +292,22 @@ function summarize(results) {
   return s;
 }
 
+// The copy report must name the repository that was actually checked, even
+// if the input box was edited afterwards. The checked label (recorded when
+// the check completed) always wins; the current input is only a fallback
+// when no check has completed yet.
+function reportRepoLabel(checkedLabel, inputValue) {
+  if (checkedLabel && String(checkedLabel).trim()) return String(checkedLabel).trim();
+  var parsed = parseRepoUrl(inputValue || '');
+  if (parsed) return parsed.owner + '/' + parsed.repo;
+  return String(inputValue || '').trim();
+}
+
 var Logic = { parseRepoUrl: parseRepoUrl, rawReadmeUrls: rawReadmeUrls,
   readmeApiUrl: readmeApiUrl, decodeBase64Utf8: decodeBase64Utf8,
   extractLinks: extractLinks, resolveLink: resolveLink,
   githubApiUrlFor: githubApiUrlFor, classifyStatus: classifyStatus,
+  reportRepoLabel: reportRepoLabel,
   summarize: summarize };
 if (typeof module !== 'undefined' && module.exports) module.exports = Logic;
 if (typeof window !== 'undefined') window.Logic = Logic;
